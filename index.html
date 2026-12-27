@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E8A5F">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Popoche">
+<title>Popoche</title>
+<meta name="description" content="Popoche — les repas de la semaine dans ta poche : menus, liste de courses chiffrée et budget, aux prix de tes magasins belges.">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icone-180.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // Secours : si l'appli Google ne s'ouvre pas dans le cadre de cette page (navigateur trop strict), un bouton l'ouvre
+  // directement (jamais tout seul, jamais dans l'appli installée), avec le lien de famille ou le rappel touché. Pas d'ouverture directe d'office : sur iPhone, les
+  // données de Popoche sont rangées par site, et la personne ne les retrouverait plus.
+  (function () {
+    var APPLI = 'https://script.google.com/macros/s/AKfycbxs0bJEQ4PJ9DM1Ss451XkXcDXs9_2xWefnweq4DRVboZHgzhYHGBHR87U_vhzxHXCO/exec';
+    window.POPOCHE_DIRECT = function () {
+      var f = (location.hash.match(/famille=([elm]\.[A-Za-z0-9_.-]+)/) || [])[1];
+      var o = new URLSearchParams(location.search).get('ouvrir');
+      location.replace(APPLI + (f ? '#famille=' + f : o ? '#ouvrir=' + encodeURIComponent(o) : ''));
+    };
+  })();
+</script>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://ssl.gstatic.com">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #F5F3EE; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #splash { position: fixed; inset: 0; z-index: 2; background: #F5F3EE; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 22px; transition: opacity .35s ease; }
+  #splash img { width: 120px; height: 120px; }
+  #splash .titre { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: -8px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; padding: 0 24px; }
+  #splash .titre b { font-size: 28px; font-weight: 800; color: #26302b; letter-spacing: .3px; }
+  #splash .titre span { font-size: 15px; color: #5b6660; }
+  #splash .bar { width: 140px; height: 4px; border-radius: 2px; background: #E6E2D8; overflow: hidden; }
+  #splash .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #1E8A5F;
+    border-radius: 2px; animation: va 1s ease-in-out infinite; }
+  @keyframes va { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  #splash.fini { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="splash"><img src="logo.png" alt=""><div class="titre"><b>Popoche</b><span>Les repas de la semaine dans ta poche</span></div><div class="bar"></div></div>
+<script>(function () { var l = (navigator.language || 'fr').slice(0, 2).toLowerCase(), t = { nl: 'De maaltijden van de week op zak', de: 'Die Mahlzeiten der Woche in der Tasche', en: "Your week's meals in your pocket" }[l]; if (t) { var s = document.querySelector('#splash .titre span'); if (s) s.textContent = t; document.documentElement.lang = l; } })();</script>
+<iframe id="app"
+  src="https://script.google.com/macros/s/AKfycbxs0bJEQ4PJ9DM1Ss451XkXcDXs9_2xWefnweq4DRVboZHgzhYHGBHR87U_vhzxHXCO/exec"
+  title="Popoche"
+  allow="clipboard-read; clipboard-write; fullscreen; web-share"
+  allowfullscreen></iframe>
+<script>
+  (function () {
+    var splash = document.getElementById('splash');
+    function cacher() { splash.classList.add('fini'); setTimeout(function () { splash.remove(); }, 400); }
+    // Apps Script charge l'appli dans un 2e cadre : on garde le logo un court instant après le chargement.
+    document.getElementById('app').addEventListener('load', function () { setTimeout(cacher, 900); });
+    setTimeout(cacher, 12000);
+    // installable comme une application (Chrome : « Installer l'application ») + rappels
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    // l'appli ne répond pas dans le cadre (navigateur trop strict) : on propose de l'ouvrir directement
+    window.POPOCHE_VU = false;
+    // Dans l'appli installée, on n'ouvre JAMAIS l'adresse Google (elle ramène la bande bleue et l'adresse en haut) :
+    // on recharge Popoche. Dans un simple navigateur, on propose l'ouverture directe, seulement si la personne touche.
+    var ANDROID = /Android/i.test(navigator.userAgent);
+    var INSTALLEE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true || document.referrer.indexOf('android-app://') === 0;
+    window.POPOCHE_BOUTON = function () {
+      if (document.getElementById('ouvrir-direct')) return;
+      var recharger = ANDROID || INSTALLEE;
+      var l = (navigator.language || 'fr').slice(0, 2).toLowerCase();
+      var t = recharger
+        ? { nl: 'Popoche laadt traag. Tik hier om opnieuw te proberen', de: 'Popoche lädt langsam. Hier tippen, um es erneut zu versuchen', en: 'Popoche is slow to open. Tap here to try again', fr: 'Popoche met du temps à s\'ouvrir. Touche ici pour réessayer' }
+        : { nl: 'Opent Popoche niet? Tik hier om direct te openen', de: 'Popoche öffnet sich nicht? Hier tippen, um es direkt zu öffnen', en: 'Popoche not opening? Tap here to open it directly', fr: 'Popoche ne s\'ouvre pas ? Touche ici pour l\'ouvrir directement' };
+      var b = document.createElement('button');
+      b.id = 'ouvrir-direct';
+      b.textContent = t[l] || t.fr;
+      b.setAttribute('style', 'position:fixed;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:7;padding:14px;border:0;border-radius:16px;background:#1E8A5F;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)');
+      b.onclick = function () { if (recharger) location.reload(); else window.POPOCHE_DIRECT(); };
+      document.body.appendChild(b);
+    };
+    // on ne compte que le temps où Popoche est à l'écran (pas quand le téléphone est en veille ou sur une autre appli)
+    var vues = 0, attente = setInterval(function () {
+      if (window.POPOCHE_VU) { clearInterval(attente); return; }
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (++vues >= 20) { clearInterval(attente); window.POPOCHE_BOUTON(); }
+    }, 1000);
+  })();
+
+  // -------------------------------------------------------------------------
+  // Rappels : l'appli (dans le cadre Apps Script) envoie sa liste de rappels ici ;
+  // cette page les garde pour le service (sw.js) qui les montre à l'heure, même appli fermée.
+  // -------------------------------------------------------------------------
+  (function () {
+    var APP = null;
+    var ORIGINE_APP = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
+    var params = new URLSearchParams(location.search);
+    var OUVRIR = params.get('ouvrir');
+    // QR code de famille : « #famille=… » (après le #, le lien n'est jamais envoyé au serveur du site)
+    var FAMILLE = (location.hash.match(/famille=([elm]\.[A-Za-z0-9_.-]+)/) || [])[1] || null;
+    var PARTAGE = params.get('partage') === '1';
+    // promos notées à côté du folder (APK 1.9) : après le #, jamais envoyées au serveur du site
+    var PROMOS = null;
+    try { PROMOS = decodeURIComponent((location.hash.match(/promos=([^&]+)/) || [])[1] || '').slice(0, 60000) || null; } catch (e) {}
+    // l'APK s'annonce à l'ouverture (« ?apk=17 » = 1.7) ; retenu, car un rappel ou un partage ouvre la page sans lui
+    var APK = Number(params.get('apk')) || 0;
+    try { if (APK) localStorage.setItem('popoche-apk', String(APK)); else APK = Number(localStorage.getItem('popoche-apk')) || 0; } catch (e) {}
+    if (OUVRIR || FAMILLE || PARTAGE || PROMOS || params.get('apk')) history.replaceState(null, '', location.pathname);
+    var autonome = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true || document.referrer.indexOf('android-app://') === 0;
+    var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    // iPhone et iPad : pas d'APK, mais Popoche s'installe comme une appli depuis Safari (icône, plein écran, rappels)
+    if (IOS && !autonome) setTimeout(bandeauIphone, 6000);
+    function bandeauIphone() {
+      try { if (Number(localStorage.getItem('popoche-iphone-vu') || 0) > Date.now() - 14 * 86400000) return; } catch (e) {}
+      var d = document.createElement('div');
+      d.setAttribute('style', 'position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:6;padding:14px 14px 12px;border-radius:18px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.25);font:500 15px system-ui,sans-serif;color:#1D2621');
+      d.innerHTML = '<div style="display:flex;gap:12px;align-items:center"><img src="icone-180.png" alt="" style="width:46px;height:46px;border-radius:11px">' +
+        '<div style="flex:1"><b>Installe Popoche sur ton iPhone</b><div style="font-size:13px;color:#5b6660;margin-top:2px">Touche <b>Partager</b> ' +
+        '<svg width="15" height="18" viewBox="0 0 15 18" style="vertical-align:-3px"><path d="M7.5 1v10M3.5 5l4-4 4 4M1.5 8v8.5h12V8" fill="none" stroke="#1E8A5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        ' en bas, puis <b>« Sur l\'écran d\'accueil »</b>. Popoche aura son icône, s\'ouvrira en plein écran et pourra t\'envoyer les rappels.</div></div></div>' +
+        '<button style="display:block;margin:10px 0 0 auto;border:0;background:#E3F3EA;color:#1E8A5F;font:700 14px system-ui,sans-serif;padding:8px 14px;border-radius:10px">J\'ai compris</button>';
+      d.querySelector('button').onclick = function () { d.remove(); try { localStorage.setItem('popoche-iphone-vu', String(Date.now())); } catch (e) {} };
+      document.body.appendChild(d);
+    }
+    if (FAMILLE && /Android/i.test(navigator.userAgent) && !autonome) setTimeout(bandeauAppli, 1500);
+    function bandeauAppli() {
+      var d = document.createElement('div');
+      d.setAttribute('style', 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:6;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.2);font:600 14px system-ui,sans-serif;color:#1D2621');
+      d.innerHTML = '<span style="flex:1">📲 Popoche existe aussi en appli Android</span>' +
+        '<a href="https://github.com/Popoche-app/popoche/releases/download/apk/Popoche.apk" style="background:#1E8A5F;color:#fff;padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:800">Télécharger</a>' +
+        '<button aria-label="Fermer" style="border:0;background:none;font-size:18px;padding:4px 6px">✕</button>';
+      d.querySelector('button').onclick = function () { d.remove(); };
+      document.body.appendChild(d);
+      setTimeout(function () { if (d.parentNode) d.remove(); }, 20000);
+    }
+    function possible() { return 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window; }
+    function repondre(m) { if (APP) try { APP.w.postMessage(m, APP.o); } catch (e) {} }
+    // petite base locale partagée avec sw.js
+    function base() {
+      return new Promise(function (ok, ko) {
+        var r = indexedDB.open('popoche-rappels', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { ko(r.error); };
+      });
+    }
+    function lire(k) { return base().then(function (db) { return new Promise(function (ok) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; }); }); }
+    function ecrire(k, v) { return base().then(function (db) { return new Promise(function (ok) { var t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function () { ok(); }; t.onerror = function () { ok(); }; }); }); }
+    function noterOuverture() { ecrire('ouvertLe', Date.now()).catch(function () {}); }
+    noterOuverture();
+    // médicaments notés « pris » : ceux de la notification vont dans Popoche, ceux de Popoche arrivent ici
+    function donnerPris() { lire('pris').then(function (p) { if (p) repondre({ type: 'popoche-pris', pris: p }); }).catch(function () {}); }
+    function garderPris(p) {
+      // noté dans Popoche : la notification encore affichée s'en va
+      if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (reg) { return reg.getNotifications ? reg.getNotifications() : []; }).then(function (n) { n.forEach(function (x) { if (p && p[x.tag]) x.close(); }); }).catch(function () {});
+      lire('pris').then(function (a) {
+        var o = Object.assign({}, a || {}), limite = Date.now() - 3 * 86400000;
+        Object.keys(p || {}).forEach(function (k) { if (p[k]) o[k] = p[k]; else delete o[k]; });
+        Object.keys(o).forEach(function (k) { if (o[k] < limite) delete o[k]; });
+        return ecrire('pris', o);
+      }).catch(function () {});
+    }
+    // ---- pas de réseau : la dernière copie de la semaine (repas, recettes, courses), en lecture seule ----
+    function el(t, texte, style) { var n = document.createElement(t); if (texte) n.textContent = texte; if (style) n.setAttribute('style', style); return n; }
+    function montrerCopie() {
+      if (document.getElementById('hors-ligne') || window.POPOCHE_VU) return;
+      lire('copie').then(function (c) {
+        if (window.POPOCHE_VU || document.getElementById('hors-ligne')) return;
+        var d = el('div', '', 'position:fixed;inset:0;z-index:8;overflow:auto;background:#F5F3EE;color:#1D2621;font:500 16px/1.5 system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 18px 60px');
+        d.id = 'hors-ligne';
+        d.appendChild(el('h1', '📴 Popoche hors ligne', 'font-size:24px;margin:0 0 4px'));
+        d.appendChild(el('p', c ? 'Pas de réseau. Voici ta semaine, comme elle était le ' + new Date(c.le).toLocaleDateString('fr-BE') + '. Tu pourras la modifier dès que le réseau revient.' : 'Pas de réseau, et pas encore de copie de ta semaine sur cet appareil. Ouvre Popoche une fois avec internet.', 'margin:0 0 14px;color:#5b6660'));
+        var b = el('button', 'Réessayer', 'border:0;border-radius:14px;background:#1E8A5F;color:#fff;font:700 16px system-ui,sans-serif;padding:12px 18px;margin-bottom:18px');
+        b.onclick = function () { location.reload(); };
+        d.appendChild(b);
+        if (c) {
+          d.appendChild(el('h2', '🍽️ ' + (c.semaine || 'Ma semaine'), 'font-size:19px;margin:8px 0'));
+          (c.repas || []).forEach(function (r) {
+            var t = el('details', '', 'background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 8px');
+            t.appendChild(el('summary', r.jour + ' · ' + r.moment + ' : ' + r.nom, 'font-weight:700;cursor:pointer'));
+            var u = el('ul', '', 'padding-left:20px'); (r.ing || []).forEach(function (x) { u.appendChild(el('li', x)); });
+            var o = el('ol', '', 'padding-left:20px'); (r.et || []).forEach(function (x) { o.appendChild(el('li', x, 'margin-bottom:6px')); });
+            if ((r.ing || []).length) { t.appendChild(u); t.appendChild(o); } else t.appendChild(el('p', 'Rien à cuisiner.'));
+            d.appendChild(t);
+          });
+          // les cartes de fidélité : à la caisse, il n'y a pas toujours de réseau
+          if ((c.cartes || []).length) d.appendChild(el('h2', '💳 Mes cartes', 'font-size:19px;margin:20px 0 8px'));
+          (c.cartes || []).forEach(function (x) {
+            var t = el('details', '', 'background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 8px'), bord = x.carre ? 4 : 10, k = x.carre ? 8 : 4;
+            var v = document.createElement('canvas'), w = x.rangs[0].length + 2 * bord, h = x.carre ? x.rangs.length + 2 * bord : 40;
+            t.appendChild(el('summary', x.nom, 'font-weight:700;cursor:pointer'));
+            v.width = w * k; v.height = h * k;
+            v.setAttribute('style', 'display:block;margin:12px auto 6px;width:100%;image-rendering:pixelated;' + (x.carre ? 'max-width:290px' : 'height:140px'));
+            var g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.fillStyle = '#000';
+            x.rangs.forEach(function (r, y) { for (var i = 0; i < r.length; i++) if (r[i] === '1') g.fillRect((i + bord) * k, x.carre ? (y + bord) * k : 0, k, x.carre ? k : v.height); });
+            t.appendChild(v); t.appendChild(el('p', x.num, 'text-align:center;font-weight:700;margin:0;overflow-wrap:anywhere')); d.appendChild(t);
+          });
+          d.appendChild(el('h2', '🛒 Mes courses', 'font-size:19px;margin:20px 0 8px'));
+          (c.courses || []).forEach(function (x) {
+            var l = el('label', '', 'display:flex;gap:12px;align-items:center;background:#fff;border-radius:12px;padding:11px 14px;margin:0 0 6px');
+            var i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!x.pris; i.setAttribute('style', 'width:20px;height:20px');
+            l.appendChild(i); l.appendChild(el('span', x.nom + (x.achat ? ' · ' + x.achat : ''))); d.appendChild(l);
+          });
+        }
+        document.body.appendChild(d);
+      }).catch(function () {});
+    }
+    if (!navigator.onLine) montrerCopie();
+    window.addEventListener('online', function () { if (document.getElementById('hors-ligne')) location.reload(); });
+    setTimeout(function () { if (!window.POPOCHE_VU && !navigator.onLine) montrerCopie(); }, 4000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') { noterOuverture(); repondre({ type: 'popoche-visible' }); donnerPris(); }
+    });
+    // garde un moment les rappels qui viennent de sonner (le réveil du serveur peut arriver une minute après)
+    function fusion(ancienne, nouvelle) {
+      var maintenant = Date.now();
+      var ids = {};
+      (nouvelle || []).forEach(function (x) { ids[x.id] = true; });
+      var gardes = (ancienne || []).filter(function (x) {
+        return !ids[x.id] && x.quand >= maintenant - (x.medic ? 240 : 30) * 60000 && (x.quand <= maintenant + 2 * 60000 || String(x.id).indexOf('test|') === 0);
+      });
+      return gardes.concat(nouvelle || []).slice(0, 400);
+    }
+    function octets(b64) {
+      var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4));
+      var u = new Uint8Array(s.length);
+      for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+      return u;
+    }
+    function b64(buf) {
+      var u = new Uint8Array(buf), s = '';
+      for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function abonner(cle) {
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          var k = sub && sub.options && sub.options.applicationServerKey;
+          if (sub && cle && k && b64(k) !== cle) return sub.unsubscribe().then(function () { return null; });
+          return sub;
+        }).then(function (sub) {
+          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(cle) });
+        });
+      });
+    }
+    // si le téléphone n'a pas montré la demande, un bouton ici la redemande (il faut un toucher sur cette page)
+    function boutonAutoriser(suite) {
+      if (document.getElementById('autoriser')) return;
+      var b = document.createElement('button');
+      b.id = 'autoriser';
+      b.textContent = '🔔 Autoriser les notifications de Popoche';
+      b.setAttribute('style', 'position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:5;padding:14px;border:0;border-radius:16px;background:#2E8F5C;color:#fff;font:700 16px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)');
+      b.onclick = function () { b.remove(); Notification.requestPermission().then(suite); };
+      document.body.appendChild(b);
+      setTimeout(function () { if (b.parentNode) { b.remove(); suite(Notification.permission); } }, 30000);
+    }
+    function rappels(m) {
+      lire('rappels').then(function (anc) { return ecrire('rappels', fusion(anc, m.liste)); }).catch(function () {}).then(function () {
+        if (!possible()) { repondre({ type: 'popoche-abonnement', ok: false, permission: 'denied' }); return; }
+        function suite(perm) {
+          if (perm !== 'granted') { repondre({ type: 'popoche-abonnement', ok: false, permission: perm }); return; }
+          abonner(m.cle).then(function (sub) {
+            repondre({ type: 'popoche-abonnement', ok: true, permission: perm, endpoint: sub.endpoint });
+          }).catch(function (e) { repondre({ type: 'popoche-abonnement', ok: false, permission: perm, erreur: String(e) }); });
+        }
+        if (Notification.permission === 'default' && m.demander && IOS) boutonAutoriser(suite);
+        else if (Notification.permission === 'default' && m.demander) {
+          Notification.requestPermission().then(function (p) { if (p === 'default') boutonAutoriser(suite); else suite(p); }).catch(function () { boutonAutoriser(suite); });
+        } else suite(Notification.permission);
+      });
+    }
+    // appareil photo en rafale : l'appli (dans le cadre de Google) n'a pas le droit d'ouvrir la caméra, cette page oui.
+    // Les photos restent dans le téléphone : elles passent seulement de cette page à l'appli.
+    function camera(m) {
+      var max = Math.max(1, Math.min(12, m.max || 6)), photos = [], flux = null, piste = null, capture = null, lampe = false;
+      var d = document.createElement('div');
+      d.setAttribute('style', 'position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:flex;flex-direction:column;font:600 15px system-ui,sans-serif');
+      d.innerHTML = '<div style="display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px"><button data-c="annuler" style="border:0;background:rgba(255,255,255,.15);color:#fff;font:700 15px system-ui;padding:9px 14px;border-radius:12px">✕ Annuler</button>' +
+        '<span style="flex:1;text-align:center" data-c="titre"></span><button data-c="lampe" style="border:0;background:rgba(255,255,255,.15);color:#fff;font-size:18px;padding:7px 12px;border-radius:12px;visibility:hidden" aria-label="Lampe">🔦</button></div>' +
+        '<div style="flex:1;position:relative;overflow:hidden"><video playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div data-c="eclair" style="position:absolute;inset:0;background:#fff;opacity:0;transition:opacity .15s"></div>' +
+        '<p data-c="msg" style="position:absolute;left:16px;right:16px;top:40%;text-align:center;margin:0"></p></div>' +
+        '<div data-c="miniatures" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px;min-height:64px"></div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 20px calc(18px + env(safe-area-inset-bottom))"><span style="width:96px" data-c="compte"></span>' +
+        '<button data-c="declencher" aria-label="Prendre la photo" style="width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25)"></button>' +
+        '<button data-c="fini" style="width:96px;border:0;background:#1E8A5F;color:#fff;font:800 15px system-ui;padding:12px 6px;border-radius:14px">Terminé</button></div>';
+      document.body.appendChild(d);
+      var q = function (c) { return d.querySelector('[data-c="' + c + '"]'); }, video = d.querySelector('video');
+      q('titre').textContent = m.titre || 'Photos';
+      function maj() {
+        q('compte').textContent = photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '';
+        q('fini').textContent = photos.length ? 'Terminé (' + photos.length + ')' : 'Terminé';
+        q('fini').style.opacity = photos.length ? 1 : 0.5;
+      }
+      function fermer(envoyer, erreur) {
+        if (flux) flux.getTracks().forEach(function (t) { t.stop(); });
+        d.remove();
+        repondre({ type: 'popoche-photos', id: m.id, fichiers: envoyer ? photos : [], erreur: erreur || null });
+      }
+      q('annuler').onclick = function () { fermer(false); };
+      q('fini').onclick = function () { if (photos.length) fermer(true); };
+      q('lampe').onclick = function () { lampe = !lampe; piste.applyConstraints({ advanced: [{ torch: lampe }] }).catch(function () {}); q('lampe').style.background = lampe ? '#F4B400' : 'rgba(255,255,255,.15)'; };
+      q('declencher').onclick = function () {
+        if (!flux || photos.length >= max) return;
+        q('eclair').style.opacity = 0.7; setTimeout(function () { q('eclair').style.opacity = 0; }, 120);
+        var garder = function (b) {
+          if (!b) return;
+          photos.push(b);
+          var u = URL.createObjectURL(b), im = document.createElement('img');
+          im.src = u; im.setAttribute('style', 'height:56px;width:56px;object-fit:cover;border-radius:8px;flex:none');
+          q('miniatures').appendChild(im); q('miniatures').scrollLeft = 1e6;
+          maj();
+          if (photos.length >= max) { q('msg').textContent = max + ' photos au plus : touche Terminé.'; }
+        };
+        var image = function () {
+          var c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+          c.getContext('2d').drawImage(video, 0, 0); c.toBlob(garder, 'image/jpeg', 0.92);
+        };
+        // la vraie photo (pleine définition) quand le téléphone le permet, sinon l'image de la vidéo
+        if (capture) capture.takePhoto().then(garder, image); else image();
+      };
+      maj();
+      navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } }).then(function (f) {
+        flux = f; piste = f.getVideoTracks()[0]; video.srcObject = f;
+        try { if (window.ImageCapture) capture = new ImageCapture(piste); } catch (e) { capture = null; }
+        try { if ((piste.getCapabilities() || {}).torch) q('lampe').style.visibility = 'visible'; } catch (e) {}
+      }).catch(function () {
+        // caméra refusée : l'appli reprend la main, avec l'appareil photo du téléphone, une photo après l'autre
+        q('msg').textContent = 'Je n\'ai pas accès à l\'appareil photo ici : je passe à l\'appareil photo du téléphone.';
+        q('declencher').style.opacity = 0.3;
+        setTimeout(function () { fermer(false, 'camera'); }, 1800);
+      });
+    }
+    // écran toujours allumé (cuisine pas à pas, courses) : le cadre de Google n'en a pas le droit, cette page oui
+    var ECRAN = false, verrou = null, demandeVerrou = false;
+    function allumer() {
+      if (!ECRAN || verrou || demandeVerrou || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+      demandeVerrou = true;
+      navigator.wakeLock.request('screen').then(function (v) {
+        demandeVerrou = false;
+        if (!ECRAN) { v.release().catch(function () {}); return; }
+        verrou = v;
+        v.addEventListener('release', function () { if (verrou === v) verrou = null; setTimeout(allumer, 500); });
+      }).catch(function () { demandeVerrou = false; });
+    }
+    function ecran(oui) {
+      ECRAN = !!oui;
+      if (ECRAN) allumer(); else if (verrou) { var v = verrou; verrou = null; v.release().catch(function () {}); }
+    }
+    document.addEventListener('visibilitychange', allumer);
+    // « suivant » à la voix pendant la cuisine : le micro n'est permis qu'ici ; le son reste dans le téléphone
+    var ECOUTE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.WebAssembly && window.Worker && window.indexedDB && (window.AudioContext || window.webkitAudioContext)), ecouteVoulue = null, ecouteScript = false;
+    function ecoute(m) {
+      ecouteVoulue = m;
+      var dire = function (x) { x.type = 'popoche-ecoute'; repondre(x); };
+      if (window.POPOCHE_ECOUTE) { window.POPOCHE_ECOUTE.regler(!!m.oui, m.langue, dire); return; }
+      if (!m.oui || ecouteScript) return;
+      ecouteScript = true;
+      var s = document.createElement('script');
+      s.src = 'ecoute/ecoute.js';
+      s.onload = function () { ecouteScript = false; if (ecouteVoulue) ecoute(ecouteVoulue); };
+      s.onerror = function () { ecouteScript = false; s.remove(); dire({ etat: 'erreur' }); };
+      document.head.appendChild(s);
+    }
+    function test(m) {
+      if (!possible() || Notification.permission !== 'granted') return;
+      navigator.serviceWorker.ready.then(function (reg) {
+        reg.showNotification(m.titre || 'Popoche', { body: m.texte || '', icon: 'icone-192.png', tag: 'popoche-test' });
+      });
+    }
+    window.addEventListener('message', function (ev) {
+      var m = ev.data;
+      if (!m || typeof m !== 'object' || !ORIGINE_APP.test(ev.origin)) return;
+      // le serveur n'a pas répondu : on propose (sans forcer) d'ouvrir Popoche directement
+      if (m.type === 'popoche-echec') { if (window.POPOCHE_BOUTON) window.POPOCHE_BOUTON(); return; }
+      if (m.type === 'popoche-bonjour') {
+        window.POPOCHE_VU = true;
+        var secours = document.getElementById('ouvrir-direct');
+        if (secours) secours.remove();
+        APP = { w: ev.source, o: ev.origin };
+        ecran(false);
+        ecoute({ oui: false });
+        repondre({ type: 'popoche-cadre', version: 5, ecoute: ECOUTE, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), notif: possible(), permission: possible() ? Notification.permission : 'denied', ouvrir: OUVRIR, famille: FAMILLE, ios: IOS, autonome: autonome, apk: APK, promos: PROMOS });
+        OUVRIR = null;
+        PROMOS = null;
+        FAMILLE = null;
+        donnerPris();
+        // un ticket partagé depuis l'appli d'un magasin : on le donne à Popoche, puis on l'efface d'ici
+        if (PARTAGE) {
+          PARTAGE = false;
+          lire('partage').then(function (p) {
+            if (p && p.quand > Date.now() - 10 * 60000) repondre({ type: 'popoche-partage', fichiers: p.fichiers || (p.fichier ? [p.fichier] : []), fichier: p.fichier, nom: p.nom, texte: p.texte });
+            return ecrire('partage', null);
+          }).catch(function () {});
+        }
+      } else if (m.type === 'popoche-rappels') rappels(m);
+      else if (m.type === 'popoche-pris') garderPris(m.pris);
+      else if (m.type === 'popoche-horsligne') ecrire('copie', m.copie).catch(function () {});
+      else if (m.type === 'popoche-test') test(m);
+      else if (m.type === 'popoche-camera') camera(m);
+      else if (m.type === 'popoche-ecran') ecran(m.oui);
+      else if (m.type === 'popoche-ecoute') ecoute(m);
+      // Popoche a changé de langue : on recharge tout
+      else if (m.type === 'popoche-recharger') location.reload();
+    });
+    // un rappel touché alors que Popoche est déjà ouverte
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) {
+      if (ev.data && ev.data.type === 'popoche-pris') repondre({ type: 'popoche-pris', pris: ev.data.pris });
+      if (ev.data && ev.data.type === 'popoche-ouvrir') repondre({ type: 'popoche-ouvrir', ouvrir: ev.data.ouvrir });
+    });
+  })();
+</script>
+</body>
+</html>

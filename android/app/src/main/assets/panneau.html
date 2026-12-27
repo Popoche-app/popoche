@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Popoche</title>
+<!-- La moitié du bas de FolderActivity : la liste, où l'on touche ce qui est en promo dans le folder du dessus.
+     Tout vient de Popoche (pont.donnees()) et y retourne à la fin (pont.fini(json)) ; rien ne passe par internet. -->
+<style>
+  :root { --fond: #F5F3EE; --carte: #FFFFFF; --encre: #1D2621; --doux: #626A64; --ligne: #E6E2D8; --vert: #1E8A5F; --vert-f: #146845; --vert-c: #E3F3EA; }
+  html.sombre { color-scheme: dark; --fond: #121815; --carte: #1D2621; --encre: #EDF1EC; --doux: #A9B4AC; --ligne: #34413A; --vert: #23845C; --vert-f: #6CD3A6; --vert-c: #17392B; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--fond); color: var(--encre); font: 16px/1.4 system-ui, Roboto, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 8px 12px; background: var(--fond); border-bottom: 1px solid var(--ligne); }
+  header input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border: 2px solid var(--ligne); border-radius: 14px; background: var(--carte); }
+  .btn { min-height: 48px; padding: 8px 16px; border: 0; border-radius: 14px; background: var(--vert); color: #fff; font-weight: 700; }
+  main { padding: 0 12px 20px; }
+  h2 { margin: 14px 0 4px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--doux); }
+  .aide { margin: 10px 0 0; color: var(--doux); font-size: .92rem; }
+  .art { border-bottom: 1px solid var(--ligne); }
+  .art.oui { background: var(--vert-c); border-radius: 12px; }
+  .l { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px; text-align: left; background: none; border: 0; }
+  .l span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .l small { display: block; color: var(--doux); font-size: .85rem; }
+  .l .d { flex: none; max-width: 42%; font-weight: 700; font-size: .92rem; color: var(--vert-f); text-align: right; }
+  .c { padding: 0 8px 14px; } .t { font-weight: 700; font-size: .92rem; margin: 8px 0 6px; }
+  .p { display: flex; flex-wrap: wrap; gap: 8px; } .p button { min-height: 44px; padding: 6px 14px; border: 2px solid var(--ligne); border-radius: 999px; background: var(--carte); font-weight: 700; }
+  form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } form input { width: 78px; min-height: 48px; padding: 8px; border: 2px solid var(--ligne); border-radius: 12px; background: var(--carte); font-weight: 700; } form .btn { margin-left: auto; }
+  .lien { min-height: 44px; padding: 8px 0; border: 0; background: none; color: var(--vert-f); font-weight: 700; text-decoration: underline; }
+  .mal { border-color: #D8432B !important; }
+</style>
+</head>
+<body>
+<header><input id="q" type="search" autocomplete="off"><button class="btn" id="fin"></button></header>
+<main id="m"></main>
+<script>
+(function () {
+  var D, notes = [], ouvert = null, filtre = '', CAT = {};
+  try { D = JSON.parse(pont.donnees()); } catch (e) { D = null; }
+  if (!D || !D.t || !D.cat) { document.getElementById('m').textContent = 'Popoche'; return; }
+  var T = D.t, m = document.getElementById('m'), q = document.getElementById('q'), fin = document.getElementById('fin');
+  document.documentElement.lang = D.lang || 'fr';
+  if (D.sombre) document.documentElement.className = 'sombre';
+  D.cat.forEach(function (c) { CAT[c[0]] = c; });
+  q.placeholder = '🔎 ' + T.chercher; q.setAttribute('aria-label', T.chercher);
+  // texte posé par textContent seulement : rien de ce qui arrive ne peut devenir du code
+  function el(nom, classe, texte) { var e = document.createElement(nom); if (classe) e.className = classe; if (texte !== undefined) e.textContent = texte; if (nom === 'button') e.type = 'button'; return e; }
+  function simple(s) { return String(s).replace(/œ/g, 'oe').replace(/Œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+  function nombre(s) { var n = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return n > 0 ? n : 0; }
+  function noteDe(cle) { return notes.filter(function (n) { return n.cle === cle; })[0]; }
+  function noter(x) { notes = notes.filter(function (n) { return n.cle !== x.cle; }); notes.push(x); ouvert = null; if (filtre) { filtre = ''; q.value = ''; } if (document.activeElement) document.activeElement.blur(); dessiner(); }
+  function libelle(n) { if (n.o === 'prix') return '✅ ' + String(n.p.toFixed(2)).replace('.', ',') + ' €'; if (n.o === 'pct') return '✅ −' + n.pct + ' %'; var o = D.offres.filter(function (y) { return y[0] === n.o; })[0]; return '✅ ' + (o ? o[1] : ''); }
+  // a : { cle, id, nom, sous, deja, liste (à ajouter à la liste), libre }
+  function article(a) {
+    var n = noteDe(a.cle), o = ouvert === a.cle, d = el('div', 'art' + (n || a.deja ? ' oui' : '')), b = el('button', 'l'), g = el('span'), c = CAT[a.id];
+    g.appendChild(el('b', '', a.nom)); if (a.sous) g.appendChild(el('small', '', a.sous));
+    b.appendChild(g); b.appendChild(el('span', 'd', n ? libelle(n) : o ? '▴' : a.deja ? '✅' : a.liste ? '➕' : T.promo));
+    b.setAttribute('aria-expanded', o); b.setAttribute('data-cle', a.cle);
+    b.onclick = function () { ouvert = o ? null : a.cle; dessiner(); };
+    d.appendChild(b);
+    if (!o) return d;
+    var z = el('div', 'c'), base = { cle: a.cle, id: a.id, n: a.nom, l: a.liste ? 1 : 0 };
+    var copie = function (x) { var y = {}; Object.keys(base).forEach(function (k) { y[k] = base[k]; }); Object.keys(x).forEach(function (k) { y[k] = x[k]; }); return y; };
+    // les offres ; produit inconnu de Popoche : elles viennent après le prix, dont elles ont besoin
+    var offres = function () {
+      var p = el('div', 'p'), une = function (o, pct, t) {
+        var e = el('button', '', t); e.setAttribute('data-o', o + (pct || ''));
+        e.onclick = function () { var v = a.libre ? nombre(px.value) : 0; if (a.libre && !v) { px.classList.add('mal'); px.focus(); return; } noter(copie({ o: o, pct: pct, p: v })); };
+        p.appendChild(e);
+      };
+      z.appendChild(el('div', 't', T.offre));
+      D.offres.forEach(function (x) { une(x[0], 0, x[1]); });
+      [20, 25, 30, 50].forEach(function (x) { une('pct', x, '−' + x + ' %'); });
+      z.appendChild(p);
+    };
+    if (!a.libre) offres();
+    z.appendChild(el('div', 't', a.libre ? T.prixfolder : T.ouprix));
+    var f = el('form'), px = el('input'), qt = el('input'); f.noValidate = true;
+    px.inputMode = 'decimal'; px.placeholder = '0,00'; px.setAttribute('aria-label', T.prix); px.className = 'px'; f.appendChild(px); f.appendChild(el('span', '', '€'));
+    if (c) { qt.inputMode = 'decimal'; qt.value = String(c[2]).replace('.', ','); qt.setAttribute('aria-label', T.quantite); qt.className = 'qt'; f.appendChild(el('span', '', T.pour)); f.appendChild(qt); f.appendChild(el('span', '', c[3])); }
+    var ok = el('button', 'btn', 'OK'); ok.type = 'submit'; f.appendChild(ok);
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var v = nombre(px.value), w = c ? nombre(qt.value) : 1;
+      px.classList.toggle('mal', !v); qt.classList.toggle('mal', !w);
+      if (v && w) noter(copie({ o: 'prix', p: v, q: c ? w : 0 }));
+    };
+    z.appendChild(f);
+    if (a.libre) offres();
+    if (n) { var r = el('button', 'lien', T.retirer); r.onclick = function () { notes = notes.filter(function (y) { return y.cle !== a.cle; }); ouvert = null; dessiner(); }; z.appendChild(r); }
+    d.appendChild(z);
+    return d;
+  }
+  function deListe(x) { var c = CAT[x[0]]; return c && article({ cle: x[0], id: x[0], nom: c[1], sous: x[1], deja: x[2] }); }
+  function dessiner() {
+    var y = window.scrollY, connus = {};
+    m.textContent = '';
+    fin.textContent = T.fini + (notes.length ? ' (' + notes.length + ')' : '');
+    D.ici.concat(D.ailleurs).forEach(function (x) { connus[x[0]] = x; });
+    if (filtre) {
+      // un article de la liste, sinon le catalogue de Popoche, sinon ce que la personne a écrit
+      var f = simple(filtre), l = D.cat.filter(function (c) { return simple(c[1]).indexOf(f) >= 0; });
+      l.sort(function (a, b) { return (connus[b[0]] ? 1 : 0) - (connus[a[0]] ? 1 : 0) || a[1].length - b[1].length; });
+      l.slice(0, 12).forEach(function (c) { m.appendChild(connus[c[0]] ? deListe(connus[c[0]]) : article({ cle: c[0], id: c[0], nom: c[1], sous: T.ajoute, liste: true })); });
+      var nom = filtre.trim().slice(0, 60); nom = nom.charAt(0).toUpperCase() + nom.slice(1);
+      m.appendChild(article({ cle: '+' + f, id: '', nom: '« ' + nom + ' »', sous: T.ajoute, liste: true, libre: true }));
+      return;
+    }
+    m.appendChild(el('p', 'aide', T.aide));
+    var plus = notes.filter(function (n) { return !connus[n.id]; });
+    if (plus.length) { m.appendChild(el('h2', '', T.plus)); plus.forEach(function (n) { m.appendChild(article({ cle: n.cle, id: n.id, nom: n.n, sous: T.ajoute, liste: true, libre: !n.id })); }); }
+    if (D.ici.length) { m.appendChild(el('h2', '', T.ici)); D.ici.forEach(function (x) { var e = deListe(x); if (e) m.appendChild(e); }); }
+    if (D.ailleurs.length) { m.appendChild(el('h2', '', T.ailleurs)); D.ailleurs.forEach(function (x) { var e = deListe(x); if (e) m.appendChild(e); }); }
+    window.scrollTo(0, y);
+  }
+  q.oninput = function () { filtre = simple(q.value) ? q.value : ''; ouvert = null; dessiner(); window.scrollTo(0, 0); };
+  // au clavier, la liste prend plus de place que le folder
+  document.addEventListener('focusin', function (ev) { if (ev.target.tagName === 'INPUT') pont.clavier(true); });
+  document.addEventListener('focusout', function (ev) { if (ev.target.tagName === 'INPUT') pont.clavier(false); });
+  window.terminer = function () {
+    pont.fini(notes.length ? JSON.stringify({ c: D.cle, mag: D.mag, fin: D.fin, l: notes.map(function (n) { return { id: n.id, n: n.id ? '' : n.n.replace(/^« | »$/g, ''), o: n.o, pct: n.pct || 0, p: n.p || 0, q: n.q || 0, l: n.l }; }) }) : '');
+  };
+  fin.onclick = window.terminer;
+  dessiner();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- rappels : « sors-le du congélateur », « commence à cuisiner » -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- les applis des magasins que Popoche sait ouvrir (sans cette liste, Android les lui cache) -->
+    <queries>
+        <package android:name="be.colruyt.xtra" />
+        <package android:name="be.delhaize.my" />
+        <package android:name="be.carrefour.singleapp" />
+        <package android:name="com.lidl.eci.lidlplus" />
+        <package android:name="be.aldi.android" />
+        <package android:name="fr.stime.mcommerce" />
+        <package android:name="com.icemobile.albertheijn" />
+        <package android:name="com.jumbo.jumbo" />
+        <package android:name="com.picard.catalogue" />
+        <package android:name="de.mixmarkt.kundenapp" />
+        <package android:name="lu.cactus.cactusapplication" />
+        <package android:name="delhaize.lu" />
+        <package android:name="lu.aldi.android" />
+        <package android:name="com.infomil.bill" />
+        <package android:name="com.auchan.android" />
+        <package android:name="com.carrefour.fid.android" />
+        <package android:name="fr.magasinsu.app" />
+        <package android:name="fr.aldi.android" />
+        <package android:name="com.mousquetaires.netto" />
+        <package android:name="com.grandfrais.app" />
+        <package android:name="snapp.snappfid.monoprix" />
+        <package android:name="de.aldiNord.android" />
+        <package android:name="com.kaufland.Kaufland" />
+        <package android:name="de.rewe.app.mobile" />
+        <package android:name="de.edeka.genuss" />
+        <package android:name="com.valuephone.vpnetto" />
+        <package android:name="de.penny.app" />
+        <package android:name="de.online.norma" />
+    </queries>
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:label="@string/app_name"
+            android:exported="true">
+            <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL"
+                android:value="https://popoche-app.github.io/popoche/?apk=19" />
+            <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
+                android:resource="@color/fond" />
+            <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
+                android:resource="@color/fond" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE"
+                android:resource="@drawable/splash" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR"
+                android:resource="@color/fond" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION"
+                android:value="300" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- « Partager › Popoche » : un ticket numérique (PDF ou image) depuis l'appli d'un magasin ou un e-mail -->
+            <meta-data android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET"
+                android:resource="@string/share_target" />
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!-- les liens de Popoche (QR code de famille) s'ouvrent dans l'appli -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="popoche-app.github.io" android:pathPrefix="/popoche" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+        <!-- « Ouvrir l'appli Xtra » : popoche://appli/be.colruyt.xtra -->
+        <activity android:name=".LancerActivity" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="popoche" android:host="appli" />
+            </intent-filter>
+        </activity>
+        <!-- le folder d'un magasin en haut, la liste en bas : popoche://folder?u=https://…&d=… -->
+        <activity android:name=".FolderActivity" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="popoche" android:host="folder" />
+            </intent-filter>
+        </activity>
+        <service android:name=".DelegationService" android:enabled="true" android:exported="true">
+            <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON"
+                android:resource="@drawable/ic_notification" />
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
