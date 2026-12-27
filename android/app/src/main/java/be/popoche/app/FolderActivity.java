@@ -26,7 +26,7 @@ import org.json.JSONObject;
 // popoche://folder?u=<adresse https du folder>&d=<la liste, préparée par Popoche>.
 // À la fin, les promos notées repartent dans Popoche par l'adresse (« #promos=… », après le # : jamais envoyé à un serveur).
 public class FolderActivity extends Activity {
-    private static final String POPOCHE = "https://popoche-app.github.io/popoche/?apk=19";
+    private static final String POPOCHE = "https://popoche-app.github.io/popoche/?apk=21";
     private static final int VERT = Color.rgb(20, 104, 69);
 
     private WebView folder, liste;
@@ -173,6 +173,7 @@ public class FolderActivity extends Activity {
         } catch (RuntimeException e) { /* pas de navigateur */ }
     }
 
+    // (Android 16 n'appelle plus onBackPressed sans enableOnBackInvokedCallback="false" dans le manifeste)
     // le bouton retour : la page d'avant dans le folder, sinon on termine en gardant ce qui est noté
     @Override
     public void onBackPressed() {

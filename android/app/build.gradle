@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' }
 android {
     namespace "be.popoche.app"
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId "be.popoche.app"
         minSdk 21
-        targetSdk 35
-        versionCode 11
-        versionName "2.0"
+        targetSdk 36
+        versionCode 12
+        versionName "2.1"
     }
     // la clé de signature n'est jamais dans le dépôt : GitHub la reconstitue à partir de ses « secrets »
     signingConfigs {
@@ -19,7 +19,8 @@ android {
             keyPassword System.getenv('KEYSTORE_PASSWORD')
         }
     }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    // sans la clé (sur GitHub), le résultat sort non signé : on le signe sur le PC
+    buildTypes { release { minifyEnabled false; if (file('../popote.p12').exists()) signingConfig signingConfigs.release } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
