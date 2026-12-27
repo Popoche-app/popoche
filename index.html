@@ -384,7 +384,7 @@
         APP = { w: ev.source, o: ev.origin };
         ecran(false);
         ecoute({ oui: false });
-        repondre({ type: 'popoche-cadre', version: 5, ecoute: ECOUTE, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), notif: possible(), permission: possible() ? Notification.permission : 'denied', ouvrir: OUVRIR, famille: FAMILLE, ios: IOS, autonome: autonome, apk: APK, promos: PROMOS });
+        repondre({ type: 'popoche-cadre', version: 6, ecoute: ECOUTE, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), notif: possible(), permission: possible() ? Notification.permission : 'denied', ouvrir: OUVRIR, famille: FAMILLE, ios: IOS, autonome: autonome, apk: APK, promos: PROMOS });
         OUVRIR = null;
         PROMOS = null;
         FAMILLE = null;
@@ -401,6 +401,7 @@
       else if (m.type === 'popoche-pris') garderPris(m.pris);
       else if (m.type === 'popoche-horsligne') ecrire('copie', m.copie).catch(function () {});
       else if (m.type === 'popoche-test') test(m);
+      else if (m.type === 'popoche-messages') ecrire('messages', !!m.oui).catch(function () {});   // cet appareil reçoit les messages de Popoche, ou non
       else if (m.type === 'popoche-camera') camera(m);
       else if (m.type === 'popoche-ecran') ecran(m.oui);
       else if (m.type === 'popoche-ecoute') ecoute(m);

@@ -35,6 +35,41 @@ function base() {
 function lire(k) { return base().then(function (db) { return new Promise(function (ok) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; }); }); }
 function ecrire(k, v) { return base().then(function (db) { return new Promise(function (ok) { var t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function () { ok(); }; t.onerror = function () { ok(); }; }); }); }
 
+// ---- messages de Popoche : le réveil est vide, le texte se lit ici avec l'empreinte de l'adresse de notification ----
+var SERVEUR = 'https://script.google.com/macros/s/AKfycbxs0bJEQ4PJ9DM1Ss451XkXcDXs9_2xWefnweq4DRVboZHgzhYHGBHR87U_vhzxHXCO/exec';
+function empreinte(t) {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (b) {
+    return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+// vrai si au moins un nouveau message a été montré
+function montrerMessages() {
+  var chercher = function (cle) {
+    return Promise.race([fetch(SERVEUR + '?api=message&k=' + cle, { credentials: 'omit', cache: 'no-store' }).then(function (r) { return r.json(); }), new Promise(function (ok, ko) { setTimeout(function () { ko(new Error('lent')); }, 12000); })]);
+  };
+  return lire('messages').then(function (oui) {
+    if (!oui) return false;   // cet appareil ne reçoit pas les messages : rien à demander
+    return self.registration.pushManager.getSubscription().then(function (sub) {
+      return sub ? empreinte(sub.endpoint) : null;
+    }).then(function (cle) {
+      return cle ? chercher(cle).catch(function () { return chercher(cle); }) : null;
+    }).then(function (r) {
+      return lire('msgVus').then(function (vus) {
+        vus = vus || {};
+        var neufs = ((r && r.m) || []).filter(function (m) { return m && m.id && m.texte && !vus[m.id]; });
+        if (!neufs.length) return false;
+        Object.keys(vus).forEach(function (k) { if (Number(k) < Date.now() - 7 * 86400000) delete vus[k]; });
+        neufs.forEach(function (m) { vus[m.id] = 1; });
+        return ecrire('msgVus', vus).then(function () {
+          return Promise.all(neufs.map(function (m) {
+            return self.registration.showNotification('📣 ' + (m.titre || 'Popoche'), { body: m.texte, tag: 'message-' + m.id, icon: 'icone-192.png', data: { ouvrir: 'message' } });
+          }));
+        }).then(function () { return true; });
+      });
+    });
+  }).catch(function () { return false; });
+}
+
 function montrerRappels() {
   return Promise.all([lire('rappels'), lire('ouvertLe'), lire('montres'), lire('pris')]).then(function (r) {
     var liste = r[0] || [], ouvert = r[1] || 0, montres = r[2] || {}, pris = r[3] || {}, dejaPris = false;
@@ -51,11 +86,11 @@ function montrerRappels() {
     var vusMedic = {};
     dus = dus.filter(function (x) { if (!x.medic) return true; if (vusMedic[x.medic]) { montres[x.id] = maintenant; return false; } vusMedic[x.medic] = true; return true; });
     if (!dus.length) {
-      // le navigateur exige d'afficher quelque chose : une note discrète, une seule fois
-      return self.registration.getNotifications().then(function (n) {
+      // rien à rappeler : c'est peut-être un message ; sinon le navigateur exige une note discrète, une seule fois
+      return montrerMessages().then(function (montre) { return montre ? null : self.registration.getNotifications().then(function (n) {
         if (n.length) return null;
         return self.registration.showNotification('Popoche', { body: dejaPris ? '💊 ✅' : 'Ton menu du jour t’attend 🍲', tag: 'popoche', silent: true, icon: 'icone-192.png' });
-      });
+      }); });
     }
     dus.forEach(function (x) { montres[x.id] = maintenant; });
     return ecrire('montres', montres).then(function () {
