@@ -9,7 +9,7 @@ self.addEventListener('fetch', function (e) {
   // sans réseau : la page de Popoche s'ouvre quand même (elle montre la copie de la semaine gardée sur l'appareil)
   if (e.request.method === 'GET' && e.request.mode === 'navigate' && u.origin === self.location.origin) {
     e.respondWith(fetch(e.request).then(function (r) {
-      if (r.ok) { var c = r.clone(); e.waitUntil(caches.open('popoche-page-1').then(function (k) { return k.put('./', c); })); }
+      if (r.ok && u.pathname === new URL('./', self.registration.scope).pathname) { var c = r.clone(); e.waitUntil(caches.open('popoche-page-1').then(function (k) { return k.put('./', c); })); }
       return r;
     }).catch(function () { return caches.open('popoche-page-1').then(function (k) { return k.match('./'); }).then(function (r) { return r || Response.error(); }); }));
     return;
