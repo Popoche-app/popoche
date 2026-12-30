@@ -391,13 +391,13 @@
         donnerPris();
         // un ticket partagé depuis l'appli d'un magasin : on le donne à Popoche, puis on l'efface d'ici
         if (PARTAGE) {
-          PARTAGE = false;
           lire('partage').then(function (p) {
             if (p && p.quand > Date.now() - 10 * 60000) repondre({ type: 'popoche-partage', fichiers: p.fichiers || (p.fichier ? [p.fichier] : []), fichier: p.fichier, nom: p.nom, texte: p.texte });
-            return ecrire('partage', null);
+            else { PARTAGE = false; return ecrire('partage', null); }   // sinon gardé jusqu'à « popoche-partage-recu »
           }).catch(function () {});
         }
-      } else if (m.type === 'popoche-rappels') rappels(m);
+      } else if (m.type === 'popoche-partage-recu') { PARTAGE = false; ecrire('partage', null).catch(function () {}); }
+      else if (m.type === 'popoche-rappels') rappels(m);
       else if (m.type === 'popoche-pris') garderPris(m.pris);
       else if (m.type === 'popoche-horsligne') ecrire('copie', m.copie).catch(function () {});
       else if (m.type === 'popoche-test') test(m);
