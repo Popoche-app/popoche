@@ -2,26 +2,17 @@
 // Les pages viennent d'internet ; une copie de la page d'ouverture sert quand il n'y a pas de réseau.
 // Le serveur n'envoie qu'un « réveil » vide : le texte des rappels est gardé ici, sur l'appareil.
 self.addEventListener('install', function () { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+// la page gardée par la version précédente est jetée : la prochaine ouverture reprend celle d'internet
+self.addEventListener('activate', function (e) { e.waitUntil(caches.delete('popoche-page-1').catch(function () {}).then(function () { return self.clients.claim(); })); });
 // « Partager › Popoche » depuis l'appli d'un magasin : le ticket (PDF ou image) est gardé un instant ici, puis lu par Popoche
 self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   // sans réseau : la page de Popoche s'ouvre quand même (elle montre la copie de la semaine gardée sur l'appareil)
   if (e.request.method === 'GET' && e.request.mode === 'navigate' && u.origin === self.location.origin) {
-    var accueil = u.pathname === new URL('./', self.registration.scope).pathname;
-    var reseau = function (demande) {
-      return fetch(demande).then(function (r) {
-        if (r.ok && accueil) { var c = r.clone(); return caches.open('popoche-page-1').then(function (k) { return k.put('./', c); }).then(function () { return r; }, function () { return r; }); }
-        return r;
-      });
-    };
-    var gardee = function () { return caches.open('popoche-page-1').then(function (k) { return k.match('./'); }).catch(function () { return null; }); };
-    // la page d'ouverture gardée sur le téléphone s'affiche tout de suite ; la nouvelle se prend derrière, pour la fois suivante
-    var neuve = accueil ? reseau(new Request('./', { cache: 'no-cache' })) : reseau(e.request);
-    e.waitUntil(neuve.catch(function () {}));
-    e.respondWith((accueil ? gardee() : Promise.resolve(null)).then(function (c) {
-      return c || neuve.catch(function () { return gardee().then(function (r) { return r || Response.error(); }); });
-    }));
+    e.respondWith(fetch(e.request).then(function (r) {
+      if (r.ok && u.pathname === new URL('./', self.registration.scope).pathname) { var c = r.clone(); e.waitUntil(caches.open('popoche-page-1').then(function (k) { return k.put('./', c); })); }
+      return r;
+    }).catch(function () { return caches.open('popoche-page-1').then(function (k) { return k.match('./'); }).then(function (r) { return r || Response.error(); }); }));
     return;
   }
   if (e.request.method !== 'POST' || !/\/partage$/.test(u.pathname)) return;   // le reste : réseau normal
