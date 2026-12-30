@@ -44,11 +44,13 @@
   #splash .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #1E8A5F;
     border-radius: 2px; animation: va 1s ease-in-out infinite; }
   @keyframes va { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  #jour { display: none; width: min(340px, 86vw); background: #fff; border-radius: 18px; padding: 14px 18px; box-shadow: 0 6px 22px rgba(0,0,0,.08); font: 500 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #26302b; box-sizing: border-box; }
+  #jour b { display: block; font-size: 13px; color: #1E8A5F; } #jour p { margin: 0 0 8px; } #jour p:last-child { margin: 0; }
   #splash.fini { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
-<div id="splash"><img src="logo.png" alt=""><div class="titre"><b>Popoche</b><span>Les repas de la semaine dans ta poche</span></div><div class="bar"></div></div>
+<div id="splash"><img src="logo.png" alt=""><div class="titre"><b>Popoche</b><span>Les repas de la semaine dans ta poche</span></div><div id="jour"></div><div class="bar"></div></div>
 <script>(function () { var l = (navigator.language || 'fr').slice(0, 2).toLowerCase(), t = { nl: 'De maaltijden van de week op zak', de: 'Die Mahlzeiten der Woche in der Tasche', en: "Your week's meals in your pocket" }[l]; if (t) { var s = document.querySelector('#splash .titre span'); if (s) s.textContent = t; document.documentElement.lang = l; } })();</script>
 <iframe id="app"
   src="https://script.google.com/macros/s/AKfycbxs0bJEQ4PJ9DM1Ss451XkXcDXs9_2xWefnweq4DRVboZHgzhYHGBHR87U_vhzxHXCO/exec"
@@ -58,10 +60,12 @@
 <script>
   (function () {
     var splash = document.getElementById('splash');
-    function cacher() { splash.classList.add('fini'); setTimeout(function () { splash.remove(); }, 400); }
+    function cacher() { if (splash.classList.contains('fini')) return; splash.classList.add('fini'); setTimeout(function () { splash.remove(); }, 400); }
     // Apps Script charge l'appli dans un 2e cadre : on garde le logo un court instant après le chargement.
-    document.getElementById('app').addEventListener('load', function () { setTimeout(cacher, 900); });
-    setTimeout(cacher, 12000);
+    // Popoche dit elle-même quand son écran est dessiné (« popoche-pret ») ; sinon, au plus tard un peu après le chargement.
+    window.POPOCHE_PRET = cacher;
+    document.getElementById('app').addEventListener('load', function () { setTimeout(cacher, 4000); });
+    setTimeout(cacher, 15000);
     // installable comme une application (Chrome : « Installer l'application ») + rappels
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     // l'appli ne répond pas dans le cadre (navigateur trop strict) : on propose de l'ouvrir directement
@@ -211,6 +215,34 @@
       }).catch(function () {});
     }
     if (!navigator.onLine) montrerCopie();
+    // pendant que Google envoie l'appli : les repas d'aujourd'hui, lus sur le téléphone
+    if (!FAMILLE && !PARTAGE && !PROMOS) lire('copie').then(function (c) {
+      var j = document.getElementById('jour'), d = new Date(), iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      var l = c && c.auj ? (c.repas || []).filter(function (r) { return r.date === iso; }).slice(0, 3) : [];
+      if (!j || !l.length) return;
+      l.forEach(function (r) { var q = el('p'); q.appendChild(el('b', c.auj + ' · ' + r.moment)); q.appendChild(document.createTextNode(r.nom)); j.appendChild(q); });
+      j.style.display = 'block';
+    }).catch(function () {});
+    // ---- une seule Popoche à la fois ----
+    // « Partager › Popoche » ouvre une nouvelle Popoche par-dessus la page internet. Sans ceci, les anciennes restaient chargées
+    // dessous et le téléphone manquait de mémoire. L'ancienne vide son cadre ; elle se rouvre si on y revient.
+    var DORT = false;
+    if (window.BroadcastChannel && (IOS || /Android/i.test(navigator.userAgent))) (function () {
+      var canal = new BroadcastChannel('popoche-copies'), moi = Date.now() + '-' + Math.random(), remplacee = false;
+      function dormir() {
+        if (DORT || !remplacee || document.visibilityState === 'visible') return;
+        DORT = true; window.POPOCHE_VU = true; APP = null;
+        ecran(false); ecoute({ oui: false });
+        ['app', 'splash', 'ouvrir-direct'].forEach(function (id) { var n = document.getElementById(id); if (n) n.remove(); });
+      }
+      canal.onmessage = function (ev) { if (ev.data && ev.data.id !== moi) { remplacee = true; dormir(); } };
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') { dormir(); return; }
+        if (DORT) location.reload();
+        else if (remplacee) { remplacee = false; canal.postMessage({ id: moi }); }
+      });
+      canal.postMessage({ id: moi });
+    })();
     window.addEventListener('online', function () { if (document.getElementById('hors-ligne')) location.reload(); });
     setTimeout(function () { if (!window.POPOCHE_VU && !navigator.onLine) montrerCopie(); }, 4000);
     document.addEventListener('visibilitychange', function () {
@@ -397,6 +429,7 @@
           }).catch(function () {});
         }
       } else if (m.type === 'popoche-partage-recu') { PARTAGE = false; ecrire('partage', null).catch(function () {}); }
+      else if (m.type === 'popoche-pret') { if (window.POPOCHE_PRET) window.POPOCHE_PRET(); }
       else if (m.type === 'popoche-rappels') rappels(m);
       else if (m.type === 'popoche-pris') garderPris(m.pris);
       else if (m.type === 'popoche-horsligne') ecrire('copie', m.copie).catch(function () {});
@@ -411,6 +444,7 @@
     // un rappel touché alors que Popoche est déjà ouverte
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) {
       if (ev.data && ev.data.type === 'popoche-pris') repondre({ type: 'popoche-pris', pris: ev.data.pris });
+      if (DORT && ev.data && ev.data.type === 'popoche-ouvrir') { location.replace('./' + (ev.data.ouvrir ? '?ouvrir=' + encodeURIComponent(ev.data.ouvrir) : '')); return; }
       if (ev.data && ev.data.type === 'popoche-ouvrir') repondre({ type: 'popoche-ouvrir', ouvrir: ev.data.ouvrir });
     });
   })();
