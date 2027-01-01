@@ -70,7 +70,7 @@ function montrerMessages() {
         neufs.forEach(function (m) { vus[m.id] = 1; });
         return ecrire('msgVus', vus).then(function () {
           return Promise.all(neufs.map(function (m) {
-            return self.registration.showNotification('📣 ' + (m.titre || 'Popoche'), { body: m.texte, tag: 'message-' + m.id, icon: 'icone-192.png', data: { ouvrir: 'message' } });
+            return self.registration.showNotification((m.ouvrir === 'gerant' ? '' : '📣 ') + (m.titre || 'Popoche'), { body: m.texte, tag: 'message-' + m.id, icon: 'icone-192.png', data: { ouvrir: m.ouvrir === 'gerant' ? 'gerant' : 'message' } });
           }));
         }).then(function () { return true; });
       });
